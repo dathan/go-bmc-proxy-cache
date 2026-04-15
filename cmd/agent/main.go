@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/dathan/go-project-template/pkg"
+	"github.com/dathan/go-bmc-proxy-cache/pkg"
 )
 
 func main() {

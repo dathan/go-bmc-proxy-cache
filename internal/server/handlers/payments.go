@@ -11,9 +11,9 @@ import (
 	"github.com/stripe/stripe-go/v72/paymentintent"
 	"github.com/stripe/stripe-go/v72/webhook"
 
-	"github.com/dathan/go-project-template/internal/db"
-	"github.com/dathan/go-project-template/internal/db/models"
-	"github.com/dathan/go-project-template/internal/server/middleware"
+	"github.com/dathan/go-bmc-proxy-cache/internal/db"
+	"github.com/dathan/go-bmc-proxy-cache/internal/db/models"
+	"github.com/dathan/go-bmc-proxy-cache/internal/server/middleware"
 )
 
 // PaymentHandler handles Stripe payment intents and webhooks.

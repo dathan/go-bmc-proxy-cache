@@ -11,8 +11,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	"github.com/dathan/go-project-template/internal/db/models"
-	"github.com/dathan/go-project-template/internal/db/repositories"
+	"github.com/dathan/go-bmc-proxy-cache/internal/db/models"
+	"github.com/dathan/go-bmc-proxy-cache/internal/db/repositories"
 )
 
 // Uses CGO-free SQLite in-memory for fast unit tests (no Postgres required).

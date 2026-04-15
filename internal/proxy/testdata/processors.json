@@ -1,0 +1,43 @@
+{
+  "@odata.context": "/redfish/v1/$metadata#ProcessorCollection.ProcessorCollection",
+  "@odata.id": "/redfish/v1/Systems/1/Processors",
+  "@odata.type": "#ProcessorCollection.ProcessorCollection",
+  "Name": "Processors Collection",
+  "Members@odata.count": 2,
+  "Members": [
+    {
+      "@odata.id": "/redfish/v1/Systems/1/Processors/CPU0",
+      "Id": "CPU0",
+      "Name": "Processor 0",
+      "ProcessorType": "CPU",
+      "ProcessorArchitecture": "x86",
+      "InstructionSet": "x86-64",
+      "Manufacturer": "Intel Corporation",
+      "Model": "Intel Xeon Platinum 8380",
+      "MaxSpeedMHz": 3300,
+      "TotalCores": 40,
+      "TotalThreads": 80,
+      "Status": {
+        "State": "Enabled",
+        "Health": "OK"
+      }
+    },
+    {
+      "@odata.id": "/redfish/v1/Systems/1/Processors/CPU1",
+      "Id": "CPU1",
+      "Name": "Processor 1",
+      "ProcessorType": "CPU",
+      "ProcessorArchitecture": "x86",
+      "InstructionSet": "x86-64",
+      "Manufacturer": "Intel Corporation",
+      "Model": "Intel Xeon Platinum 8380",
+      "MaxSpeedMHz": 3300,
+      "TotalCores": 40,
+      "TotalThreads": 80,
+      "Status": {
+        "State": "Enabled",
+        "Health": "OK"
+      }
+    }
+  ]
+}

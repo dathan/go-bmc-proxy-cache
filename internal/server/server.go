@@ -10,10 +10,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/dathan/go-project-template/internal/auth"
-	"github.com/dathan/go-project-template/internal/config"
-	"github.com/dathan/go-project-template/internal/db"
-	"github.com/dathan/go-project-template/pkg"
+	"github.com/dathan/go-bmc-proxy-cache/internal/auth"
+	"github.com/dathan/go-bmc-proxy-cache/internal/config"
+	"github.com/dathan/go-bmc-proxy-cache/internal/db"
+	"github.com/dathan/go-bmc-proxy-cache/pkg"
 )
 
 // Server wraps http.Server with graceful-shutdown support.

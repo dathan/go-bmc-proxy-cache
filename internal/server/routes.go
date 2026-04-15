@@ -4,12 +4,12 @@ import (
 	"io/fs"
 	"net/http"
 
-	"github.com/dathan/go-project-template/internal/auth"
-	"github.com/dathan/go-project-template/internal/config"
-	"github.com/dathan/go-project-template/internal/db"
-	"github.com/dathan/go-project-template/internal/server/handlers"
-	"github.com/dathan/go-project-template/internal/server/middleware"
-	"github.com/dathan/go-project-template/pkg"
+	"github.com/dathan/go-bmc-proxy-cache/internal/auth"
+	"github.com/dathan/go-bmc-proxy-cache/internal/config"
+	"github.com/dathan/go-bmc-proxy-cache/internal/db"
+	"github.com/dathan/go-bmc-proxy-cache/internal/server/handlers"
+	"github.com/dathan/go-bmc-proxy-cache/internal/server/middleware"
+	"github.com/dathan/go-bmc-proxy-cache/pkg"
 )
 
 // buildMux registers all routes and returns the root http.Handler.

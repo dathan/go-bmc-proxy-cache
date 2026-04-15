@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/dathan/go-project-template/internal/auth"
-	"github.com/dathan/go-project-template/internal/db"
-	"github.com/dathan/go-project-template/internal/db/models"
-	"github.com/dathan/go-project-template/internal/server/middleware"
+	"github.com/dathan/go-bmc-proxy-cache/internal/auth"
+	"github.com/dathan/go-bmc-proxy-cache/internal/db"
+	"github.com/dathan/go-bmc-proxy-cache/internal/db/models"
+	"github.com/dathan/go-bmc-proxy-cache/internal/server/middleware"
 )
 
 // AuthHandler wires together OAuth, JWT, sessions, and the user store.

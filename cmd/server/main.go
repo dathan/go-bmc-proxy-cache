@@ -7,11 +7,11 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/dathan/go-project-template/internal/auth"
-	"github.com/dathan/go-project-template/internal/config"
-	"github.com/dathan/go-project-template/internal/db"
-	"github.com/dathan/go-project-template/internal/server"
-	"github.com/dathan/go-project-template/pkg"
+	"github.com/dathan/go-bmc-proxy-cache/internal/auth"
+	"github.com/dathan/go-bmc-proxy-cache/internal/config"
+	"github.com/dathan/go-bmc-proxy-cache/internal/db"
+	"github.com/dathan/go-bmc-proxy-cache/internal/server"
+	"github.com/dathan/go-bmc-proxy-cache/pkg"
 )
 
 func main() {

@@ -13,7 +13,7 @@ import (
 	"golang.org/x/oauth2/github"
 	"golang.org/x/oauth2/google"
 
-	"github.com/dathan/go-project-template/internal/config"
+	"github.com/dathan/go-bmc-proxy-cache/internal/config"
 )
 
 // UserInfo is the normalised profile returned by every provider.

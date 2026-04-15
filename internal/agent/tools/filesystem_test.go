@@ -8,7 +8,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/dathan/go-project-template/internal/agent/tools"
+	"github.com/dathan/go-bmc-proxy-cache/internal/agent/tools"
 )
 
 var _ = Describe("FileReadTool", func() {

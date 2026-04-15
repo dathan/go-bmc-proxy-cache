@@ -1,0 +1,32 @@
+{
+  "@odata.context": "/redfish/v1/$metadata#ComputerSystemCollection.ComputerSystemCollection",
+  "@odata.id": "/redfish/v1/Systems",
+  "@odata.type": "#ComputerSystemCollection.ComputerSystemCollection",
+  "Name": "Computer System Collection",
+  "Members@odata.count": 1,
+  "Members": [
+    {
+      "@odata.id": "/redfish/v1/Systems/1"
+    }
+  ],
+  "System": {
+    "@odata.id": "/redfish/v1/Systems/1",
+    "@odata.type": "#ComputerSystem.v1_13_0.ComputerSystem",
+    "Id": "1",
+    "Name": "System",
+    "PowerState": "Off",
+    "Status": {
+      "State": "Enabled",
+      "Health": "OK"
+    },
+    "ProcessorSummary": {
+      "Count": 2,
+      "Status": {
+        "Health": "OK"
+      }
+    },
+    "MemorySummary": {
+      "TotalSystemMemoryGiB": 256
+    }
+  }
+}

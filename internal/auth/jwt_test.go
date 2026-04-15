@@ -7,7 +7,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/dathan/go-project-template/internal/auth"
+	"github.com/dathan/go-bmc-proxy-cache/internal/auth"
 )
 
 var _ = Describe("JWTService", func() {

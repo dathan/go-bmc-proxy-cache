@@ -1,41 +1,43 @@
 server:
   host: "0.0.0.0"
   port: 8080
+  graceful_shutdown_timeout: 30s
+  read_timeout: 10s
+  write_timeout: 70s              # must exceed proxy.upstream_timeout
 
-database:
-  host: "127.0.0.1"        # override via DATABASE_HOST env var for prod
-  port: 5432
-  name: "app_db"
-  user: "postgres"
-  password: ""             # set via DATABASE_PASSWORD in .env
-  sslmode: "disable"       # set to "require" in prod
+cache:
+  max_entries: 50000              # W-TinyLFU eviction threshold (otter)
+  default_ttl: 5m                 # applied when no Cache-Control max-age is present
+  reap_interval: 1m               # hostIndex reconciliation interval
+  stale_on_error: true            # global default; overridden per-request via X-Stale-On-Error
+  max_stale_age: 1h               # stale entries older than this are never served
+
+proxy:
+  upstream_timeout: 60s
+  response_header_timeout: 30s
+  max_idle_conns_per_host: 10
+  tls_skip_verify: true           # BMC certificates are self-signed
 
 auth:
-  jwt_secret: ""           # set via AUTH_JWT_SECRET in .env
-  session_duration: "24h"
-  oauth:
-    google:
-      client_id: ""        # set via AUTH_OAUTH_GOOGLE_CLIENT_ID in .env
-      client_secret: ""
-      redirect_url: "http://127.0.0.1:8080/auth/google/callback"
-    github:
-      client_id: ""
-      client_secret: ""
-      redirect_url: "http://127.0.0.1:8080/auth/github/callback"
-    slack:
-      client_id: ""
-      client_secret: ""
-      redirect_url: "http://127.0.0.1:8080/auth/slack/callback"
-    linkedin:
-      client_id: ""
-      client_secret: ""
-      redirect_url: "http://127.0.0.1:8080/auth/linkedin/callback"
+  type: bearer
+  tokens: []                      # set via AUTH_TOKENS env var (comma-separated) or list here
 
-stripe:
-  secret_key: ""           # set via STRIPE_SECRET_KEY in .env
-  webhook_secret: ""       # set via STRIPE_WEBHOOK_SECRET in .env
-  publishable_key: ""      # set via STRIPE_PUBLISHABLE_KEY in .env
+credentials:
+  file: "conf/credentials.yaml"
 
-agent:
-  provider: "claude"       # openai | claude | gemini
-  model: "claude-opus-4-6"
+circuit_breaker:
+  consecutive_failures: 5
+  open_timeout: 30s
+  max_requests_half_open: 1
+
+vault:
+  enabled: false                  # disabled by default; use credentials file instead
+  addr: ""
+  mount: "secret"
+  path_prefix: "bmc"
+  token: ""                       # set via VAULT_TOKEN env var
+  cred_ttl: 15m
+  stale_cred_ttl: 1h
+
+observability:
+  metrics_path: "/metrics"

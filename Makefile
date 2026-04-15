@@ -1,220 +1,209 @@
 # ─────────────────────────────────────────────────────────────────────────────
-# Go Project Template — Makefile
-# Usage: make setup              (first time — auto-detects name from directory)
-#        make dev                (build + run Go server + Vite, Ctrl-C to stop)
-#        make build / test / run / docker-build
+# go-bmc-proxy-cache Makefile
+#
+# Common targets
+#   make setup        — install tools, verify config files (run once)
+#   make dev-start    — build + start proxy and mock BMC in the background
+#   make dev-stop     — stop proxy and mock BMC
+#   make dev-restart  — rebuild and hot-swap the proxy (leave mock BMC running)
+#   make build        — compile proxy and mock-bmc binaries
+#   make test         — run tests with the race detector
+#   make lint         — run golangci-lint
+#   make run          — build and run the proxy in the foreground
+#   make clean        — remove build artefacts
 # ─────────────────────────────────────────────────────────────────────────────
 
-# Auto-detect project identity from the working directory and git remote.
-# When this template is used via "Use this template" on GitHub, the new repo
-# will be cloned under its own name — PROJECT_NAME and GIT_OWNER pick that up
-# automatically without any manual override.
-PROJECT_NAME  := $(notdir $(CURDIR))
-GIT_OWNER     := $(shell git remote get-url origin 2>/dev/null \
-                   | sed -E 's|.*[:/]([^/]+)/[^/.]+.*|\1|' \
-                   || echo "unknown")
+PROJECT_NAME := $(notdir $(CURDIR))
+GIT_OWNER    := $(shell git remote get-url origin 2>/dev/null \
+                  | sed -E 's|.*[:/]([^/]+)/[^/.]+.*|\1|' \
+                  || echo "unknown")
+GIT_SHA      := $(shell git rev-parse --short HEAD 2>/dev/null || echo "dev")
+REPO         ?= ghcr.io/$(GIT_OWNER)/$(PROJECT_NAME)
 
-BINARY_NAME   ?= $(PROJECT_NAME)
-SERVER_BINARY  = server
-TUI_BINARY     = tui
-AGENT_BINARY   = agent
-# ghcr.io/<owner>/<repo> — no double-segment; owner comes from the git remote.
-REPO          ?= ghcr.io/$(GIT_OWNER)/$(PROJECT_NAME)
-GIT_SHA       := $(shell git rev-parse --short HEAD 2>/dev/null || echo "dev")
+BIN_DIR      := bin
+PROXY_BIN    := $(BIN_DIR)/go-bmc-proxy-cache
+MOCK_BIN     := $(BIN_DIR)/mock-bmc
+
+# Dev process state
+PROXY_PORT    := 8080
+MOCK_BMC_PORT := 8443
+PROXY_PID     := /tmp/.bmc-proxy.pid
+MOCK_PID      := /tmp/.bmc-mock.pid
+DEV_CREDS     := /tmp/.bmc-dev-credentials.yaml
+PROXY_LOG     := /tmp/.bmc-proxy.log
+MOCK_LOG      := /tmp/.bmc-mock.log
 
 .DEFAULT_GOAL := all
-.PHONY: all lint build build-linux run dev dev-stop dev-restart run-server run-tui test test-unit \
-        test-integration migrate-up migrate-down migrate-create \
-        frontend-install frontend-build frontend-dev \
-        docker-build docker-tag docker-push docker-clean \
-        playwright-install setup clean vendor
+.PHONY: all setup dev-start dev-stop dev-restart build build-linux run \
+        test test-v test-cover test-integration lint \
+        docker-build docker-push clean vendor
 
 # ── Default ────────────────────────────────────────────────────────────────────
 all: lint test build
 
-# ── Setup (idempotent bootstrap) ───────────────────────────────────────────────
-# Usage: make setup
-# Auto-detects PROJECT_NAME from the directory name and GIT_OWNER from the
-# git remote. When this repo is created from the GitHub template feature the
-# directory will already have the correct name — no manual override needed.
+# ── Setup (idempotent, run once) ───────────────────────────────────────────────
+# Installs required Go tools and ensures config files exist.
+# Safe to re-run — does nothing if everything is already in place.
 setup:
-	@echo "==> Setting up project…"
-	@# Copy .env if missing
-	@[ -f .env ] || (cp .env.example .env && echo "  Created .env from .env.example — fill in secrets before running")
-	@[ -f frontend/.env ] || (cp frontend/.env.example frontend/.env && echo "  Created frontend/.env")
-	@# ── Rename go-project-template → PROJECT_NAME (idempotent) ──────────────
-	@# Read current module owner+name from go.mod, e.g. "github.com/dathan/go-project-template"
-	@CURR_MODULE=$$(grep '^module ' go.mod | awk '{print $$2}'); \
-	CURR_OWNER=$$(echo "$$CURR_MODULE" | sed -E 's|github.com/([^/]+)/.*|\1|'); \
-	CURR_NAME=$$(echo "$$CURR_MODULE" | sed -E 's|.*/([^/]+)$$|\1|'); \
-	NEW_NAME=$(PROJECT_NAME); \
-	NEW_OWNER=$(GIT_OWNER); \
-	if [ "$$CURR_NAME" != "$$NEW_NAME" ] || [ "$$CURR_OWNER" != "$$NEW_OWNER" ]; then \
-		echo "  Renaming: github.com/$$CURR_OWNER/$$CURR_NAME → github.com/$$NEW_OWNER/$$NEW_NAME"; \
-		SED_I="sed -i ''"; \
-		sed -i '' 's/x/' /dev/null 2>/dev/null || SED_I="sed -i"; \
-		find . -not -path './.git/*' -not -path './vendor/*' -not -path './node_modules/*' \
-			-type f \( -name '*.go' -o -name '*.mod' \) \
-			-exec $$SED_I "s|github.com/$$CURR_OWNER/$$CURR_NAME|github.com/$$NEW_OWNER/$$NEW_NAME|g" {} +; \
-		find . -not -path './.git/*' -not -path './vendor/*' -not -path './node_modules/*' \
-			-type f \( -name '*.md' -o -name '*.yaml' -o -name '*.yml' \
-			           -o -name '*.sh' -o -name 'Makefile' -o -name 'Dockerfile' -o -name '*.toml' \) \
-			-exec $$SED_I "s/$$CURR_NAME/$$NEW_NAME/g" {} +; \
-		[ -d "cmd/$$CURR_NAME" ] && mv "cmd/$$CURR_NAME" "cmd/$$NEW_NAME" || true; \
-		echo "  Done. Run: go mod tidy"; \
+	@echo "==> Setting up dev environment..."
+	@# Install golangci-lint if missing
+	@which golangci-lint >/dev/null 2>&1 \
+		|| (echo "  Installing golangci-lint..." \
+			&& go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest)
+	@# Create credentials.yaml if it does not exist
+	@if [ ! -f conf/credentials.yaml ]; then \
+		printf 'credentials:\n  - host: "*.example.com"\n    username: admin\n    password: changeme\n' \
+			> conf/credentials.yaml; \
+		echo "  Created conf/credentials.yaml — update with your BMC host globs and credentials"; \
 	else \
-		echo "  Nothing to rename (already $$CURR_MODULE)"; \
+		echo "  conf/credentials.yaml already exists"; \
 	fi
-	@# Install Go tools (idempotent — only installs if missing)
-	@which golangci-lint >/dev/null 2>&1 || (echo "  Installing golangci-lint…" && \
-		go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest)
-	@which migrate >/dev/null 2>&1 || (echo "  Installing golang-migrate…" && \
-		go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest)
-	@which ginkgo >/dev/null 2>&1 || (echo "  Installing ginkgo…" && \
-		go install github.com/onsi/ginkgo/v2/ginkgo@latest)
-	@# Install frontend dependencies
-	@[ -d frontend/node_modules ] || $(MAKE) frontend-install
-	@echo "==> Setup complete. Edit .env then run: make run-server"
+	@# Sync Go module dependencies
+	@echo "  Running go mod tidy..."
+	@go mod tidy
+	@echo ""
+	@echo "==> Setup complete."
+	@echo "  Run 'make dev-start' to start the proxy and a local mock BMC."
 
-# ── Go Build ──────────────────────────────────────────────────────────────────
+# ── Dev start ─────────────────────────────────────────────────────────────────
+# Builds both binaries, launches the mock BMC and the proxy in the background,
+# then prints instructions for sending test requests.
+dev-start: build
+	@echo "==> Starting dev environment..."
+	@# Write ephemeral credentials that match all hosts for the mock BMC.
+	@printf 'credentials:\n  - host: "*"\n    username: devuser\n    password: devpass\n' \
+		> $(DEV_CREDS)
+	@# Start the mock BMC — redirect to log file so the make subprocess can exit
+	@# while the background processes keep running.
+	@$(MOCK_BIN) --port $(MOCK_BMC_PORT) >$(MOCK_LOG) 2>&1 & echo $$! > $(MOCK_PID)
+	@sleep 0.3
+	@echo "  Mock BMC started  (pid=$$(cat $(MOCK_PID)))  https://127.0.0.1:$(MOCK_BMC_PORT)"
+	@# Start the proxy with the dev token and ephemeral credentials file.
+	@AUTH_TOKENS=dev-token CREDENTIALS_FILE=$(DEV_CREDS) \
+		./$(PROXY_BIN) >$(PROXY_LOG) 2>&1 & echo $$! > $(PROXY_PID)
+	@echo "  Waiting for proxy on :$(PROXY_PORT)..."
+	@for i in $$(seq 1 30); do \
+		curl -sf http://127.0.0.1:$(PROXY_PORT)/metrics >/dev/null 2>&1 && break; \
+		sleep 0.3; \
+	done
+	@curl -sf http://127.0.0.1:$(PROXY_PORT)/metrics >/dev/null 2>&1 \
+		|| (echo "ERROR: proxy did not start — check the output above"; \
+			kill $$(cat $(MOCK_PID) 2>/dev/null) 2>/dev/null; \
+			rm -f $(PROXY_PID) $(MOCK_PID) $(DEV_CREDS); exit 1)
+	@echo "  Proxy started     (pid=$$(cat $(PROXY_PID)))  http://127.0.0.1:$(PROXY_PORT)"
+	@echo ""
+	@echo "  Dev environment ready."
+	@echo ""
+	@echo "  Example requests:"
+	@echo "    # List Systems (cache MISS on first call, HIT on second)"
+	@echo "    curl -s -H 'Authorization: Bearer dev-token' \\"
+	@echo "            -H 'X-BMC-Host: 127.0.0.1:$(MOCK_BMC_PORT)' \\"
+	@echo "            http://127.0.0.1:$(PROXY_PORT)/redfish/v1/Systems | jq ."
+	@echo ""
+	@echo "    # Reset system (invalidates the Systems cache tree)"
+	@echo "    curl -s -X POST \\"
+	@echo "            -H 'Authorization: Bearer dev-token' \\"
+	@echo "            -H 'X-BMC-Host: 127.0.0.1:$(MOCK_BMC_PORT)' \\"
+	@echo "            -H 'Content-Type: application/json' \\"
+	@echo "            -d '{\"ResetType\":\"GracefulShutdown\"}' \\"
+	@echo "            http://127.0.0.1:$(PROXY_PORT)/redfish/v1/Systems/1/Actions/ComputerSystem.Reset | jq ."
+	@echo ""
+	@echo "    # Prometheus metrics"
+	@echo "    curl -s http://127.0.0.1:$(PROXY_PORT)/metrics | grep bmcproxy"
+	@echo ""
+	@echo "  Logs: tail -f $(PROXY_LOG)   tail -f $(MOCK_LOG)"
+	@echo "  Run 'make dev-stop' to stop."
+
+# ── Dev stop ──────────────────────────────────────────────────────────────────
+# Stops the background proxy and mock BMC processes.
+dev-stop:
+	@echo "==> Stopping dev environment..."
+	@if [ -f $(PROXY_PID) ]; then \
+		kill "$$(cat $(PROXY_PID))" 2>/dev/null \
+			&& echo "  Proxy stopped" \
+			|| echo "  Proxy was not running"; \
+		rm -f $(PROXY_PID); \
+	else \
+		echo "  Proxy was not running"; \
+	fi
+	@if [ -f $(MOCK_PID) ]; then \
+		kill "$$(cat $(MOCK_PID))" 2>/dev/null \
+			&& echo "  Mock BMC stopped" \
+			|| echo "  Mock BMC was not running"; \
+		rm -f $(MOCK_PID); \
+	else \
+		echo "  Mock BMC was not running"; \
+	fi
+	@rm -f $(DEV_CREDS) $(PROXY_LOG) $(MOCK_LOG)
+	@echo "==> Dev environment stopped."
+
+# ── Dev restart ───────────────────────────────────────────────────────────────
+# Rebuilds and hot-swaps the proxy without touching the mock BMC.
+# Run this in a second terminal while the dev environment is already running.
+dev-restart: build
+	@echo "==> Restarting proxy..."
+	@if [ -f $(PROXY_PID) ]; then \
+		kill "$$(cat $(PROXY_PID))" 2>/dev/null || true; \
+		rm -f $(PROXY_PID); \
+	fi
+	@AUTH_TOKENS=dev-token CREDENTIALS_FILE=$(DEV_CREDS) \
+		./$(PROXY_BIN) >$(PROXY_LOG) 2>&1 & echo $$! > $(PROXY_PID)
+	@for i in $$(seq 1 20); do \
+		curl -sf http://127.0.0.1:$(PROXY_PORT)/metrics >/dev/null 2>&1 && break; \
+		sleep 0.3; \
+	done
+	@curl -sf http://127.0.0.1:$(PROXY_PORT)/metrics >/dev/null 2>&1 \
+		&& echo "  Proxy restarted (pid=$$(cat $(PROXY_PID)))" \
+		|| echo "ERROR: proxy did not start — check $(PROXY_LOG)"
+
+# ── Build ─────────────────────────────────────────────────────────────────────
 build:
-	go build -o ./bin ./cmd/...
+	@mkdir -p $(BIN_DIR)
+	go build -ldflags="-X main.version=$(GIT_SHA)" -o $(PROXY_BIN) ./cmd/go-bmc-proxy-cache
+	go build -ldflags="-X main.version=$(GIT_SHA)" -o $(MOCK_BIN)  ./cmd/mock-bmc
 
 build-linux:
-	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" \
-		-o bin/$(SERVER_BINARY) ./cmd/server
-	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" \
-		-o bin/$(TUI_BINARY) ./cmd/tui
-	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" \
-		-o bin/$(AGENT_BINARY) ./cmd/agent
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
+		-ldflags="-s -w -X main.version=$(GIT_SHA)" \
+		-o $(PROXY_BIN) ./cmd/go-bmc-proxy-cache
 
 # ── Run ───────────────────────────────────────────────────────────────────────
-run: run-server
+run: build
+	./$(PROXY_BIN)
 
-# dev: build the Go server, start it in the background, then start the Vite
-# dev server in the foreground. Ctrl-C kills both via the EXIT trap.
-# The Go server is ready when it logs "server starting"; we poll /healthz
-# so the frontend doesn't proxy to a port that isn't listening yet.
-dev-start: build
-	@echo "==> Starting Postgres, Go server + Vite dev server (Ctrl-C to stop all)"
-	@docker rm -f dev-postgres 2>/dev/null || true
-	@docker run -d --name dev-postgres \
-		-e POSTGRES_USER=$${DATABASE_USER:-app_user} \
-		-e POSTGRES_DB=$${DATABASE_NAME:-app_db} \
-		-e POSTGRES_HOST_AUTH_METHOD=trust \
-		-p 5432:5432 \
-		postgres:latest
-	@trap 'echo; echo "==> Stopping..."; kill $$(cat /tmp/.dev-server.pid) 2>/dev/null; docker rm -f dev-postgres 2>/dev/null || true; exit 0' INT TERM EXIT; \
-	echo "  Waiting for Postgres on :5432..."; \
-	for i in $$(seq 1 40); do \
-		docker exec dev-postgres pg_isready -q 2>/dev/null && break; \
-		sleep 0.5; \
-	done; \
-	docker exec dev-postgres pg_isready -q 2>/dev/null \
-		|| (echo "ERROR: Postgres did not start"; docker rm -f dev-postgres 2>/dev/null; exit 1); \
-	./bin/$(SERVER_BINARY) & echo $$! > /tmp/.dev-server.pid; \
-	echo "  Waiting for Go server on :8080..."; \
-	for i in $$(seq 1 30); do \
-		curl -sf http://127.0.0.1:8080/healthz >/dev/null 2>&1 && break; \
-		sleep 0.5; \
-	done; \
-	curl -sf http://127.0.0.1:8080/healthz >/dev/null 2>&1 \
-		|| (echo "ERROR: Go server did not start"; kill $$(cat /tmp/.dev-server.pid) 2>/dev/null; docker rm -f dev-postgres 2>/dev/null; exit 1); \
-	echo "  Go server ready. Starting Vite at http://127.0.0.1:5173 ..."; \
-	cd frontend && npm run dev
+# ── Test ──────────────────────────────────────────────────────────────────────
+test:
+	go test -race ./internal/...
 
-# dev-stop: kill the background Go server and tear down the Postgres container.
-# Safe to run even if nothing is running.
-dev-stop:
-	@echo "==> Stopping Go server..."
-	@kill $$(cat /tmp/.dev-server.pid 2>/dev/null) 2>/dev/null || true
-	@rm -f /tmp/.dev-server.pid
-	@pkill -x $(SERVER_BINARY) 2>/dev/null && echo "  Server stopped" || echo "  Server was not running"
-	@echo "==> Stopping Postgres..."
-	@docker rm -f dev-postgres 2>/dev/null && echo "  Postgres stopped" || echo "  Postgres was not running"
+test-v:
+	go test -v -race ./internal/...
 
-# dev-restart: rebuild the Go server and hot-swap it without touching Postgres
-# or the Vite dev server. Run this in a second terminal while `make dev` is
-# running in the first.
-dev-restart: build
-	@echo "==> Restarting Go server..."
-	@kill $$(cat /tmp/.dev-server.pid 2>/dev/null) 2>/dev/null || true
-	@pkill -x $(SERVER_BINARY) 2>/dev/null || true
-	@rm -f /tmp/.dev-server.pid
-	@./bin/$(SERVER_BINARY) & echo $$! > /tmp/.dev-server.pid
-	@echo "  Waiting for Go server on :8080..."; \
-	for i in $$(seq 1 30); do \
-		curl -sf http://127.0.0.1:8080/healthz >/dev/null 2>&1 && break; \
-		sleep 0.5; \
-	done; \
-	curl -sf http://127.0.0.1:8080/healthz >/dev/null 2>&1 \
-		&& echo "  Go server ready (pid $$(cat /tmp/.dev-server.pid))" \
-		|| echo "ERROR: Go server did not start"
+test-cover:
+	@mkdir -p .coverage
+	go test -race -coverprofile=.coverage/coverage.out ./internal/...
+	go tool cover -html=.coverage/coverage.out -o .coverage/coverage.html
+	@echo "  Coverage report: .coverage/coverage.html"
 
-run-server: build
-	./bin/$(SERVER_BINARY)
-
-run-tui: build
-	./bin/$(TUI_BINARY)
-
-# ── Testing ───────────────────────────────────────────────────────────────────
-test: test-unit
-
-test-unit:
-	go test -v -race ./... 2>&1 | tee test/coverage.out
-
-test-integration:
-	@echo "==> Integration tests (requires Postgres via testcontainers)"
-	go test -v -tags integration ./test/integration/...
-
-test-e2e:
-	@echo "==> E2E tests (requires server running on :8080)"
-	cd frontend && npx playwright test
+# test-integration: runs the Makefile lifecycle tests (setup, dev-start, dev-stop).
+# Requires the build toolchain and starts/stops real processes on ports 8080 and 8443.
+test-integration: build
+	go test -v -count=1 -tags integration -timeout 120s ./test/...
 
 # ── Lint ──────────────────────────────────────────────────────────────────────
 lint:
 	golangci-lint run ./...
 
-# ── Database Migrations ───────────────────────────────────────────────────────
-DB_URL ?= postgres://$(DATABASE_USER):$(DATABASE_PASSWORD)@$(DATABASE_HOST):$(DATABASE_PORT)/$(DATABASE_NAME)?sslmode=$(DATABASE_SSLMODE)
-
-migrate-up:
-	migrate -path ./migrations -database "$(DB_URL)" up
-
-migrate-down:
-	migrate -path ./migrations -database "$(DB_URL)" down 1
-
-migrate-create:
-	@[ -n "$(NAME)" ] || (echo "Usage: make migrate-create NAME=<migration_name>" && exit 1)
-	migrate create -ext sql -dir ./migrations -seq $(NAME)
-
-# ── Frontend ──────────────────────────────────────────────────────────────────
-frontend-install:
-	cd frontend && npm install
-
-frontend-build:
-	cd frontend && npm run build
-
-frontend-dev:
-	cd frontend && npm run dev
-
-# ── Playwright ────────────────────────────────────────────────────────────────
-playwright-install:
-	go run github.com/playwright-community/playwright-go/cmd/playwright install --with-deps
-
 # ── Docker ────────────────────────────────────────────────────────────────────
-docker-build: frontend-build
-	docker build -t $(BINARY_NAME)-release .
+docker-build:
+	docker build \
+		--build-arg GIT_SHA=$(GIT_SHA) \
+		-t $(PROJECT_NAME):$(GIT_SHA) \
+		-t $(PROJECT_NAME):latest \
+		.
 
-docker-tag:
-	docker tag $$(docker image ls --filter 'reference=$(BINARY_NAME)-release' -q) \
-		$(REPO):$(GIT_SHA)
-
-docker-push: docker-build docker-tag
+docker-push: docker-build
+	docker tag $(PROJECT_NAME):$(GIT_SHA) $(REPO):$(GIT_SHA)
 	docker push $(REPO):$(GIT_SHA)
-
-docker-clean:
-	docker rmi $$(docker image ls --filter 'reference=$(BINARY_NAME)-*' -q) 2>/dev/null || true
 
 # ── Misc ──────────────────────────────────────────────────────────────────────
 vendor:
@@ -222,5 +211,5 @@ vendor:
 
 clean:
 	go clean
-	rm -rf bin/ frontend/dist
-	find . -type d -name '.tmp_*' -prune -exec rm -rvf {} \;
+	rm -rf $(BIN_DIR)/ .coverage/
+	rm -f $(PROXY_PID) $(MOCK_PID) $(DEV_CREDS) $(PROXY_LOG) $(MOCK_LOG)

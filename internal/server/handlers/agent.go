@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/dathan/go-project-template/pkg"
+	"github.com/dathan/go-bmc-proxy-cache/pkg"
 )
 
 // AgentHandler proxies prompts to the configured LLM agent.

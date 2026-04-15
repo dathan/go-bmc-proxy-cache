@@ -7,9 +7,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/dathan/go-project-template/internal/auth"
-	"github.com/dathan/go-project-template/internal/db"
-	"github.com/dathan/go-project-template/internal/db/models"
+	"github.com/dathan/go-bmc-proxy-cache/internal/auth"
+	"github.com/dathan/go-bmc-proxy-cache/internal/db"
+	"github.com/dathan/go-bmc-proxy-cache/internal/db/models"
 )
 
 type contextKey string

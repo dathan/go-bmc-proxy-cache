@@ -8,9 +8,9 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	"github.com/dathan/go-project-template/internal/config"
-	"github.com/dathan/go-project-template/internal/db/models"
-	"github.com/dathan/go-project-template/internal/db/repositories"
+	"github.com/dathan/go-bmc-proxy-cache/internal/config"
+	"github.com/dathan/go-bmc-proxy-cache/internal/db/models"
+	"github.com/dathan/go-bmc-proxy-cache/internal/db/repositories"
 )
 
 // GORMStore implements Store using GORM + Postgres.

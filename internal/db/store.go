@@ -9,7 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/dathan/go-project-template/internal/db/models"
+	"github.com/dathan/go-bmc-proxy-cache/internal/db/models"
 )
 
 // UserRepository defines all user persistence operations.

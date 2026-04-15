@@ -8,7 +8,7 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-	"github.com/dathan/go-project-template/internal/db/models"
+	"github.com/dathan/go-bmc-proxy-cache/internal/db/models"
 )
 
 const queryByID = "id = ?"
